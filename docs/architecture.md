@@ -6,7 +6,7 @@
 
 ## 1. Product purpose
 
-This project is a platform-agnostic social media management product. It provides a common application layer for connecting social networks, managing publishing workflows, scheduling content, handling engagement and later analyzing performance.
+This project is a social media management product. The first release supports one provider: Meta/Facebook Pages through the official Graph API. The architecture must leave a clear, low-friction path to additional providers later, without building speculative multi-platform infrastructure before there is a concrete second-provider requirement.
 
 MCP is the first interface through which AI clients will use the product. It is not the product's domain model and must not dictate provider-specific behavior. A web application or other interfaces may be added later without rewriting the core application services.
 
@@ -19,20 +19,17 @@ The product is intended for independent customers. Customer onboarding, authoriz
 ### Initial provider
 - Meta / Facebook Pages through the official Graph API.
 
-### Initial cross-platform capabilities
-The first release should establish provider-neutral application concepts for:
-- Connecting and disconnecting social accounts.
-- Discovering provider-managed publishing destinations (Pages, profiles, channels or accounts, according to provider support).
-- Publishing supported text and media content.
-- Draft management.
-- Scheduling, listing, editing, rescheduling and cancelling posts where provider capabilities permit.
-- Retrieving and responding to engagement where provider permissions and APIs permit.
-- Tracking publication state and errors.
+### First release — Meta/Facebook only
+- Connect Meta accounts through the official OAuth flow.
+- Discover and authorize Facebook Pages.
+- Publish supported text and image posts.
+- Manage drafts.
+- Schedule, list and manage scheduled posts where Meta's API permits.
+- Retrieve and reply to Page comments where permissions and API support permit.
+- Track publication state and errors.
 
-The actual set of operations exposed for a connected destination is determined by provider capabilities and permissions. Do not imply that every platform supports every feature or media format.
-
-### Later product capabilities
-- Additional providers such as Instagram, LinkedIn, X, TikTok and others, subject to their APIs, policies and access requirements.
+### Future expansion — not part of the first release
+Additional providers may be considered later, based on customer demand and API feasibility. Each new provider must be scoped and validated independently. Do not implement Instagram, LinkedIn, X, TikTok or other adapters in the first release. Do not build multi-platform publishing workflows until a second provider is approved.
 - Analytics and insights.
 - Recurring schedules and content calendars.
 - Team collaboration and approval workflows.
@@ -44,8 +41,8 @@ Personal-profile or account publishing must only be implemented where a provider
 ## 3. Product principles
 
 1. **Independent customers:** Support multiple unrelated customers without shared credentials, data or operational assumptions.
-2. **Provider neutrality:** Core workflows use normalized application concepts. Provider-specific behavior is isolated behind adapters.
-3. **Capability-aware behavior:** The product checks provider, account and permission capabilities before offering an operation.
+2. **Future extensibility without premature abstraction:** Keep Meta-specific API details out of unrelated application services and isolate the integration boundary, but implement only the provider contract needed by Meta's first-release use cases.
+3. **Capability-aware behavior:** Validate Meta account, Page and permission capabilities before offering an operation. Generalize this model only when a second provider is approved.
 4. **Customer onboarding:** Connecting a social account and selecting authorized destinations must be a repeatable customer flow, not developer-only setup.
 5. **Least privilege:** Request and retain only provider permissions required for enabled features.
 6. **Customer data boundaries:** Customer content, media, connections, schedules and activity are isolated and governed by documented retention, export and deletion policies.
@@ -76,11 +73,10 @@ Own MCP initialization, transport, tool registration, request context, schemas a
 ### Core domain and application services
 Own provider-neutral concepts and workflows: workspace management, connected accounts, publishing destinations, content, media, drafts, scheduling, publication history and engagement. Services enforce business rules and authorization.
 
-### Provider adapter contract
-Defines the provider-neutral operations and normalized result/error types used by application services. It also exposes provider capabilities and constraints for a connected account or destination. The contract must not assume all providers implement all operations.
+### Meta integration boundary
+The first release has one Meta integration module responsible for Graph API communication, OAuth-specific details, endpoint construction, pagination, response parsing, rate-limit handling and mapping Meta errors into application-level errors. Keep this boundary explicit so a future provider can be added without spreading Meta API calls across the codebase.
 
-### Provider integrations
-Each provider adapter owns its API communication, OAuth-specific details, endpoint construction, pagination, provider response parsing, rate-limit handling and mapping of provider errors. The first adapter is Meta. Future adapters must not require rewriting the core domain or MCP tools.
+Do not create a generalized plugin registry, dynamic adapter loader or elaborate provider capability framework now. When a second provider is approved, define the smallest shared adapter contract based on real requirements from both providers.
 
 ### Authentication and connection management
 Own provider authorization flows, OAuth state validation, token exchange, credential encryption, token lifecycle, scopes/permissions and connection revocation. Provider credentials are associated with a workspace connection.
@@ -97,30 +93,19 @@ Supports provider reconciliation, status synchronization, cleanup and worker-man
 ### Configuration and operations
 Loads validated environment configuration and provides logging, metrics, health checks, migrations and operational controls. Secrets are never committed to source control.
 
-## 6. Provider adapter and capability model
+## 6. Extensibility boundary for the first release
 
-The core should define normalized concepts such as:
-- `Provider`: a supported social network.
-- `ProviderConnection`: a workspace's authorized connection to a provider identity.
-- `PublishingDestination`: a provider-managed destination where content may be published.
-- `DestinationCapability`: an operation or content capability currently available for a destination.
-- `ContentDraft`: normalized content and media references before publication.
-- `ScheduledPost`: a planned publication with provider-neutral state and provider-specific execution metadata.
-- `Publication`: a normalized record of a provider publication.
-- `EngagementItem`: a normalized comment or other supported interaction.
+The first release needs only the domain concepts required for Meta Pages: workspace, provider connection, Facebook Page destination, media asset, draft, scheduled post, publication, publication attempt and comment.
 
-Provider IDs are stored together with the provider key and owning connection/destination. Do not treat a Meta Page ID, Instagram account ID, LinkedIn organization ID or future provider ID as a universal application ID.
+Use provider-neutral names for concepts that are genuinely shared (for example, `ProviderConnection`, `PublishingDestination`, `Draft` and `ScheduledPost`). Keep Meta-specific IDs, OAuth scopes, Graph API parameters and response models inside the Meta integration.
 
-A capability model should answer questions such as:
-- Can this destination publish text?
-- Which media types and combinations are supported?
-- Does the provider support native scheduling?
-- What scheduling window and timezone constraints apply?
-- Can scheduled posts be edited or cancelled?
-- Can comments be read or replied to?
-- Which permissions and account roles are required?
+For the first release:
+- Use an explicit provider identifier on provider connections and destinations, even though only Meta is enabled.
+- Store provider object IDs in the context of their provider and connection.
+- Model the Meta Page operations and constraints we actually support.
+- Do not implement a generic adapter registry, plugin marketplace, universal content schema or generalized capability engine without a second-provider use case.
 
-Capabilities may vary by provider, API version, account type, destination and granted permissions. They must not be hard-coded as global truths.
+When a second provider is approved, compare its real authentication, destination, publishing, scheduling and engagement requirements with Meta. Then define or extend the shared adapter contract and capability model based on those concrete differences.
 
 ## 7. Multi-customer data model
 
@@ -144,23 +129,23 @@ A workspace may connect multiple provider accounts and destinations. A workspace
 ## 8. Request flows
 
 ### Immediate publishing
-1. Interface invokes a normalized publishing operation for one or more destinations.
-2. Application service verifies workspace membership, destination grants and provider capabilities.
-3. Service validates the content against each destination's supported formats and constraints.
-4. Service resolves the appropriate provider adapter and connection credentials.
-5. Adapter submits the provider-specific request.
-6. Service persists normalized publication results and returns destination-specific outcomes.
+1. MCP client invokes a publishing tool for an authorized Facebook Page.
+2. Application service verifies workspace membership, Page grant and Meta permissions.
+3. Service validates the content against Facebook Page publishing requirements.
+4. Service resolves the Meta connection and Page credentials.
+5. Meta integration submits the Graph API request.
+6. Service persists the result and returns a normalized response.
 
-A multi-destination request must report per-destination success or failure. Do not imply atomic cross-platform publishing; providers cannot generally participate in one distributed transaction.
+Cross-platform publishing is explicitly out of scope for the first release.
 
 ### Scheduled publishing
-1. Interface invokes the scheduling operation.
-2. Scheduling service validates workspace ownership, destination grants, content, media and requested time.
+1. MCP client invokes the scheduling operation for a Facebook Page.
+2. Scheduling service validates workspace ownership, Page grants, content, media and requested time.
 3. Requested local time is resolved using an explicit IANA timezone and stored as a UTC instant, retaining the timezone for display and editing.
-4. A durable normalized schedule record is created.
-5. For a provider with native scheduling, its adapter creates the provider-side scheduled post and returns the provider ID and state.
-6. For a provider without native scheduling, a worker claims the due record safely and invokes the publishing service.
-7. Provider result and attempt history are persisted. Temporary failures may be retried according to provider-specific policy; permanent failures are surfaced.
+4. A durable local schedule record is created.
+5. Meta integration creates the provider-native scheduled Page post and returns the provider ID and state.
+6. Local record and provider result are persisted. Later reconciliation verifies provider state.
+7. Update, reschedule and cancellation are exposed only after their Meta API semantics are verified.
 
 ## 9. Scheduling and publishing reliability
 
@@ -189,7 +174,7 @@ A multi-destination request must report per-destination success or failure. Do n
 
 ## 11. Initial technology direction
 
-These are recommended defaults, subject to validation during the foundation milestone:
+These are recommended defaults for the first Meta-only release, subject to validation during the foundation milestone:
 
 | Concern | Recommended direction |
 |---|---|
@@ -199,7 +184,7 @@ These are recommended defaults, subject to validation during the foundation mile
 | Database | PostgreSQL |
 | Database access | Migration-backed Python persistence layer |
 | Scheduling | Provider-native where supported; database-backed worker otherwise |
-| Provider APIs | Official provider APIs through adapters |
+| Provider API | Official Meta Graph API through one isolated integration |
 | Authentication | Product authentication plus provider-specific OAuth connections |
 | Tests | Unit tests, adapter contract tests, mocked provider tests and selected integration tests |
 
@@ -218,4 +203,4 @@ Start with one application process. Add a separately runnable worker for reconci
 9. Cross-workspace sharing, team roles and support access model.
 10. Usage limits, data retention/deletion, support and future billing.
 
-Provider-specific behavior must be validated against current official documentation before implementation. Product questions may be explicitly deferred, but they must not be silently assumed.
+Meta-specific behavior must be validated against current official documentation before implementation. Additional provider support is a future product decision, not a first-release deliverable. When that work is approved, revisit the integration boundary and introduce only the abstractions justified by the second provider. Product questions may be explicitly deferred, but they must not be silently assumed.
