@@ -1,19 +1,24 @@
-# Social Platform MCP
+# Social Media Management MCP
 
-A platform-agnostic social media management product exposed initially through the Model Context Protocol (MCP).
+A social media management product exposed initially through the Model Context Protocol (MCP).
 
-The product is designed to connect multiple social platforms through provider adapters and a shared application domain. Meta/Facebook is the first provider integration, not the product boundary. Odd Signal is an initial pilot Page only.
+## First release
+
+The first release supports Meta/Facebook Pages through the official Graph API:
+- Meta OAuth and Page discovery
+- Immediate text and image publishing
+- Draft management
+- Scheduled publishing and schedule management, subject to Meta API support
+- Page comments and replies, subject to permissions and API support
+- Publication status and activity history
 
 ## Product direction
 
-- Multi-customer workspaces and isolated provider connections
-- Provider-neutral publishing destinations, content, media and scheduling
-- Capability-aware publishing, scheduling and engagement
-- Meta/Facebook Pages as the first supported integration
-- Additional social platforms added through independent provider adapters
-- MCP as the first interface, with room for web and other clients later
+The product may support additional social platforms later. The first release is deliberately Meta-only, while keeping the Meta integration isolated from core application services. We will introduce shared provider abstractions when a second provider is selected and its real requirements are understood.
 
-Not every provider supports every operation, content type or scheduling behavior. The product will expose capabilities according to each provider's official API, permissions and account requirements.
+MCP is the first interface. The application services should remain independent of MCP so other product interfaces can be added later.
+
+Odd Signal is an initial pilot Page only; it is not a product-specific assumption.
 
 ## Project status
 
