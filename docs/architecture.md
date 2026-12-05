@@ -61,8 +61,11 @@ Owns OAuth initiation and callback handling, state/CSRF validation, token exchan
 ### Persistence
 Stores application users, provider connections, Page grants, media metadata, drafts, scheduled posts, publication records and audit information.
 
-### Scheduler worker
-Claims due jobs from persistent storage, coordinates with the publishing service and records outcomes. It must not call the Meta API directly.
+### Scheduling orchestration
+Owns the provider-neutral scheduling record and lifecycle. It delegates schedule creation, update and cancellation to the selected provider adapter when that provider offers native scheduling. For providers without native scheduling, a database-backed worker may invoke the publishing service at the due time.
+
+### Background worker
+Not required to publish Facebook-native scheduled posts. It may be used for reconciliation, status synchronization, cleanup and for providers that lack native scheduling. It must not call provider APIs directly; it delegates through application services.
 
 ### Configuration
 Loads and validates environment-specific configuration. Secrets are never committed to the repository.
@@ -109,13 +112,13 @@ A user may connect more than one provider account. A Page may be visible to more
 
 - Scheduled jobs are stored in the database, not only in process memory.
 - All stored execution times are UTC instants; IANA timezone identifiers are retained for user intent and display.
-- Worker claims must be atomic and concurrency-safe so two workers do not normally process the same job simultaneously.
-- A job has a stable internal ID and an idempotency strategy.
+- Provider-native scheduled posts are persisted locally with their provider post IDs and provider scheduling status.
+- Local schedule creation, update and cancellation must be reconciled with provider responses.
+- A job has a stable internal ID and an idempotency strategy for all non-native worker execution.
 - The system records attempt history and provider publication IDs.
-- Temporary failures can be retried with bounded backoff.
-- Permanent validation, permission and unsupported-operation failures are not blindly retried.
-- A worker restart must recover due and interrupted work safely.
-- The system must explicitly handle the uncertain outcome where the provider may have accepted a post but the response was lost. Do not claim exactly-once delivery unless the provider offers a suitable idempotency mechanism.
+- Temporary failures can be retried with bounded backoff; permanent validation, permission and unsupported-operation failures are not blindly retried.
+- For worker-managed providers, claims must be atomic and concurrency-safe, and interrupted work must recover safely.
+- The system must explicitly handle uncertain outcomes where the provider may have accepted a request but the response was lost. Do not claim exactly-once delivery unless the provider offers a suitable idempotency mechanism.
 - Media required for a future post must be stored durably and remain accessible to the worker; temporary local upload paths are insufficient.
 
 ## 8. Security and privacy requirements
@@ -145,7 +148,7 @@ These are the current recommended defaults, subject to validation during the fou
 | Authentication | Meta OAuth |
 | Tests | Unit tests, mocked provider tests and selected integration tests |
 
-Start with a single application process plus a separately runnable worker process. Avoid adding Redis, Celery or other queue infrastructure until workload or operational requirements justify it.
+Start with a single application process. Use Meta's native Page scheduling for Facebook posts, with local persistence and reconciliation. Add a separately runnable worker only for reconciliation or providers that require application-managed execution. Avoid Redis, Celery or other queue infrastructure until workload or operational requirements justify it.
 
 ## 10. Open questions to resolve before implementation
 
