@@ -19,7 +19,7 @@ Use Supabase as the initial managed backend platform:
 - **Supabase PostgreSQL** for workspaces, memberships, provider connections, destinations, drafts, media metadata, schedules, publications and audit records.
 - **Supabase Storage** for customer media, with tenant-scoped object paths and Storage RLS policies.
 
-Run the product's MCP server as a separately hosted Python service, exposed over public HTTPS using MCP Streamable HTTP. Supabase does not host or replace this Python application service.
+Run the product's MCP server as a Python service using MCP Streamable HTTP. During initial development it runs locally; production hosting will be selected after end-to-end validation, at which point the service will be deployed behind public HTTPS. Supabase does not host or replace this Python application service.
 
 Keep two authorization flows separate:
 
