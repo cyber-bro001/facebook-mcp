@@ -1,6 +1,6 @@
 # Social Media Management MCP
 
-A social media management product exposed initially through the Model Context Protocol (MCP).
+A remotely hosted social media management product exposed initially through the Model Context Protocol (MCP). The initial stack uses Supabase Auth, PostgreSQL and Storage with a separately hosted Python MCP service.
 
 ## First release
 
@@ -19,6 +19,16 @@ The product may support additional social platforms later. The first release is 
 MCP is the first interface. The application services should remain independent of MCP so other product interfaces can be added later.
 
 Odd Signal is an initial pilot Page only; it is not a product-specific assumption.
+
+## Initial infrastructure direction
+
+- Supabase Auth for product identity and MCP OAuth 2.1 authorization.
+- Supabase PostgreSQL for application data, with workspace-level Row Level Security.
+- Supabase Storage for customer media, protected by Storage RLS.
+- A separately hosted Python MCP server using Streamable HTTP over HTTPS.
+- Meta OAuth remains separate from product authentication; provider tokens stay server-side.
+
+See [ADR 0005](docs/decisions/0005-supabase-auth-and-managed-backend.md) for the decision and validation requirements.
 
 ## Project status
 
