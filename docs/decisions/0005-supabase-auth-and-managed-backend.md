@@ -26,7 +26,7 @@ Keep two authorization flows separate:
 1. **Product/MCP authorization:** Supabase Auth authenticates the customer and issues the token used by the MCP client to call this product.
 2. **Provider authorization:** Meta OAuth grants this product access to the customer's Facebook Pages. Meta credentials remain server-side and are never passed to MCP clients.
 
-The Python MCP service must implement MCP protected-resource metadata and authentication challenge behavior, verify Supabase JWTs using asymmetric signing keys and JWKS, and validate signature, issuer, audience/resource binding, expiry and relevant claims. It must derive the caller identity from the verified token, not from tool arguments.
+The Python MCP service must implement MCP protected-resource metadata and authentication challenge behavior, verify Supabase JWTs using asymmetric signing keys and JWKS, and validate signature, issuer, expiry and relevant claims. The exact `aud` claim and MCP resource/audience binding are an explicit compatibility question: Supabase documents `aud: authenticated` for access-token validation, while MCP requires tokens to be audience-bound to the protected resource. Do not assume these semantics align; resolve this in a proof-of-concept before committing to production. It must derive the caller identity from the verified token, not from tool arguments.
 
 All customer data access must preserve the authenticated user's authorization context so PostgreSQL RLS remains effective. Do not use the Supabase service-role key for ordinary user requests because it bypasses RLS. Reserve it for narrowly scoped trusted backend operations where bypass is intentional and separately authorized.
 
@@ -51,10 +51,10 @@ The product requires a customer-facing web frontend for sign-in and the OAuth co
 ## Required validation before implementation is considered complete
 
 1. Test OAuth discovery and authorization-code-with-PKCE from each initial target MCP client.
-2. Verify token signature, issuer, audience/resource binding, expiry and user identity in Python.
+2. Verify token signature, issuer, expiry and user identity in Python; resolve whether Supabase's documented `aud: authenticated` semantics satisfy MCP resource audience requirements, or whether a supported token customization is needed.
 3. Verify unauthenticated requests receive the correct MCP authentication challenge and protected-resource metadata.
 4. Verify refresh and grant revocation behavior.
-5. Prove that a user cannot read or mutate another workspace's rows through MCP tools or direct API paths.
+5. Prove that RLS restricts each OAuth client using the `client_id` claim and workspace membership, and that a user cannot read or mutate another workspace's rows through MCP tools or direct API paths. Supabase currently documents no custom OAuth scopes, so do not rely on scopes for per-tool permissions.
 6. Prove that Storage RLS prevents cross-workspace media access.
 7. Verify that Meta access tokens are never exposed to MCP clients or logs.
 8. Document operational handling for Supabase OAuth beta changes, backups, migrations, secrets and key rotation.
@@ -66,3 +66,4 @@ The product requires a customer-facing web frontend for sign-in and the OAuth co
 - Supabase OAuth Flows and token validation: https://supabase.com/docs/guides/auth/oauth-server/oauth-flows
 - Supabase MCP deployment guide: https://supabase.com/docs/guides/ai-tools/byo-mcp
 - Supabase Row Level Security: https://supabase.com/docs/guides/database/postgres/row-level-security
+- Supabase OAuth token security and RLS: https://supabase.com/docs/guides/auth/oauth-server/token-security
