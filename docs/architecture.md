@@ -8,7 +8,7 @@
 
 This project is a social media management product. The first release supports one provider: Meta/Facebook Pages through the official Graph API. The architecture must leave a clear, low-friction path to additional providers later, without building speculative multi-platform infrastructure before there is a concrete second-provider requirement.
 
-MCP is the first interface through which AI clients will use the product. It is not the product's domain model and must not dictate provider-specific behavior. A web application or other interfaces may be added later without rewriting the core application services.
+MCP is the first interface through which AI clients will use the product. ChatGPT is the first integration target, not the only supported client. The MCP implementation must follow the protocol rather than depend on ChatGPT-specific behavior, so additional compatible clients can be validated and added later. MCP is not the product's domain model and must not dictate provider-specific behavior. A web application or other interfaces may be added later without rewriting the core application services.
 
 Meta/Facebook is the first supported provider, not the product boundary. Odd Signal is an initial pilot Page only. Neither should appear as a special case in the domain model or application logic.
 
@@ -81,7 +81,7 @@ Do not create a generalized plugin registry, dynamic adapter loader or elaborate
 ### Product identity and MCP authorization
 Supabase Auth is the selected product identity system. The hosted MCP service uses Supabase Auth's OAuth 2.1 authorization server for MCP client authorization, subject to a compatibility spike before production implementation. The authorization-code flow with PKCE is the intended flow. The MCP server validates access tokens and derives the authenticated product user from verified claims; it must not accept an unverified user ID supplied in tool arguments.
 
-The MCP server remains a separately hosted Python service using Streamable HTTP. It must implement the MCP protected-resource metadata and authentication challenge behavior required by MCP clients. Supabase's documented JavaScript/Deno middleware is not assumed to be directly usable in FastAPI; equivalent Python behavior must be implemented and tested. Use asymmetric JWT signing keys and JWKS-based verification. Validate signature, issuer, audience/resource binding, expiry and relevant claims. The exact audience strategy and compatibility with target MCP clients must be proven in the foundation milestone.
+The MCP server is a Python service using Streamable HTTP. During initial development it will run locally. The production target remains a separately hosted service with public HTTPS. To test it from ChatGPT while it runs locally, use an approved secure MCP tunnel or another temporary HTTPS tunnel; do not expose an unauthenticated development server directly to the public internet. It must implement the MCP protected-resource metadata and authentication challenge behavior required by MCP clients. Supabase's documented JavaScript/Deno middleware is not assumed to be directly usable in FastAPI; equivalent Python behavior must be implemented and tested. Use asymmetric JWT signing keys and JWKS-based verification. Validate signature, issuer, audience/resource binding, expiry and relevant claims. The exact audience strategy and compatibility with target MCP clients must be proven in the foundation milestone.
 
 A customer-facing web frontend is required for product sign-in and the OAuth consent/approval experience. OAuth grants must be revocable. Dynamic client registration should remain disabled until its abuse controls, redirect URI policy and user-consent behavior have been reviewed; initially prefer controlled/pre-registered clients if that is sufficient for the selected MCP clients.
 
@@ -131,7 +131,7 @@ The initial logical entities are:
 - **PublicationAttempt:** An auditable record of each attempt, timestamps and normalized failure details.
 - **EngagementItem:** A normalized comment or other supported interaction.
 
-A workspace may connect multiple provider accounts and destinations. A workspace may have multiple members. Sharing a destination across workspaces is allowed only through an explicit authorization model. Every operation checks both workspace membership and provider destination authorization. Workspace is the tenant boundary.
+A new customer receives a default personal workspace during onboarding. The initial release supports one user as the sole member of that workspace; the schema should retain the WorkspaceMembership relationship so team invitations and additional roles can be added later without changing resource ownership. Team invitations, collaboration roles and shared workspaces are deferred. A workspace may connect multiple provider accounts and destinations. Sharing a destination across workspaces is allowed only through an explicit authorization model. Every operation checks both workspace membership and provider destination authorization. Workspace is the tenant boundary.
 
 ## 8. Request flows
 
@@ -191,18 +191,18 @@ These are recommended defaults for the first Meta-only release, subject to valid
 |---|---|
 | Language | Python |
 | Initial interface | Official Python MCP SDK |
-| MCP transport | Streamable HTTP for remote clients |
+| MCP transport | Streamable HTTP; local during development, remote HTTPS for production |
 | Product identity and MCP OAuth | Supabase Auth, including its OAuth 2.1 authorization server (currently documented as beta) |
 | Database | Supabase-managed PostgreSQL |
 | Media storage | Supabase Storage with tenant-scoped RLS policies |
 | Database access | Python persistence layer with explicit propagation of the authenticated user's authorization context so RLS remains effective |
-| MCP hosting | Separately hosted Python service, exposed over public HTTPS using Streamable HTTP |
+| MCP hosting | Local Python service during development; production hosting provider to be selected later |
 | Scheduling | Provider-native where supported; database-backed worker otherwise |
 | Provider API | Official Meta Graph API through one isolated integration |
 | Provider authentication | Separate Meta OAuth connection flow; Meta tokens stored server-side |
 | Tests | Unit tests, adapter contract tests, mocked provider tests and selected integration tests |
 
-Start with one remotely hosted Python application process. Add a separately runnable worker for reconciliation or worker-managed providers. Avoid Redis/Celery until workload justifies it. Supabase is the managed identity, database and object-storage platform; it does not replace the Python MCP application service.
+Run the Python application locally during the initial development and validation phase. Once the product works end to end, select a production hosting provider and deploy the MCP service behind public HTTPS. Add a separately runnable worker for reconciliation or worker-managed providers when needed. Avoid Redis/Celery until workload justifies it. Supabase is the managed identity, database and object-storage platform; it does not replace the Python MCP application service.
 
 ## 12. Product and technical questions to resolve
 
@@ -211,8 +211,8 @@ Start with one remotely hosted Python application process. Add a separately runn
 3. Prove Python FastAPI implementation of MCP protected-resource metadata, WWW-Authenticate challenges and JWKS JWT validation; settle the audience/resource-binding strategy.
 4. Decide whether dynamic client registration is needed for the first clients; define registration and consent safeguards before enabling it.
 5. Select the Python persistence access pattern that reliably preserves user JWT claims and PostgreSQL RLS (Supabase API client versus direct database access with explicit claim propagation).
-6. Define workspace creation, membership roles and default-workspace onboarding.
-7. Select the remote Python hosting provider, deployment environment and public HTTPS domain.
+6. Implement automatic creation of one personal workspace on customer onboarding; defer team invitations and expanded membership roles.
+7. Select a secure tunnel for ChatGPT development testing while the MCP server runs locally; production hosting provider, deployment environment and public HTTPS domain are deferred until the product works end to end.
 8. Meta app mode, review requirements, permissions and Graph API version.
 9. Define Meta token encryption/key management, secret storage and rotation.
 10. Define Storage bucket layout, upload limits, public/private access and media lifecycle.
