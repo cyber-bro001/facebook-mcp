@@ -1,6 +1,6 @@
 # Social Media Management MCP
 
-A remotely hosted social media management product exposed initially through the Model Context Protocol (MCP). The initial stack uses Supabase Auth, PostgreSQL and Storage with a separately hosted Python MCP service.
+A social media management product exposed initially through the Model Context Protocol (MCP). ChatGPT is the first client target, while the implementation remains client-neutral. The Python MCP server runs locally during initial development; production hosting will be selected after end-to-end validation. Supabase provides Auth, PostgreSQL and Storage.
 
 ## First release
 
@@ -25,10 +25,10 @@ Odd Signal is an initial pilot Page only; it is not a product-specific assumptio
 - Supabase Auth for product identity and MCP OAuth 2.1 authorization.
 - Supabase PostgreSQL for application data, with workspace-level Row Level Security.
 - Supabase Storage for customer media, protected by Storage RLS.
-- A separately hosted Python MCP server using Streamable HTTP over HTTPS.
+- A Python MCP server using Streamable HTTP (local during development; production hosting deferred).
 - Meta OAuth remains separate from product authentication; provider tokens stay server-side.
 
-See [ADR 0005](docs/decisions/0005-supabase-auth-and-managed-backend.md) for the decision and validation requirements.
+New customers receive a personal workspace automatically. Team collaboration is deferred. See [ADR 0005](docs/decisions/0005-supabase-auth-and-managed-backend.md) for the Supabase decision and [ADR 0006](docs/decisions/0006-chatgpt-first-local-development-and-personal-workspaces.md) for the client, development and workspace decisions.
 
 ## Project status
 
