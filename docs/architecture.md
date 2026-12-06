@@ -2,7 +2,7 @@
 
 **Status:** Initial architecture baseline  
 **Branch:** `dev`  
-**Last updated:** 2026-12-05
+**Last updated:** 2026-12-06
 
 ## 1. Product purpose
 
@@ -78,11 +78,18 @@ The first release has one Meta integration module responsible for Graph API comm
 
 Do not create a generalized plugin registry, dynamic adapter loader or elaborate provider capability framework now. When a second provider is approved, define the smallest shared adapter contract based on real requirements from both providers.
 
-### Authentication and connection management
-Own provider authorization flows, OAuth state validation, token exchange, credential encryption, token lifecycle, scopes/permissions and connection revocation. Provider credentials are associated with a workspace connection.
+### Product identity and MCP authorization
+Supabase Auth is the selected product identity system. The hosted MCP service uses Supabase Auth's OAuth 2.1 authorization server for MCP client authorization, subject to a compatibility spike before production implementation. The authorization-code flow with PKCE is the intended flow. The MCP server validates access tokens and derives the authenticated product user from verified claims; it must not accept an unverified user ID supplied in tool arguments.
 
-### Persistence
-Stores application users, workspaces, memberships, provider connections, destinations, capability snapshots, media metadata, drafts, scheduled posts, publication records and audit information.
+The MCP server remains a separately hosted Python service using Streamable HTTP. It must implement the MCP protected-resource metadata and authentication challenge behavior required by MCP clients. Supabase's documented JavaScript/Deno middleware is not assumed to be directly usable in FastAPI; equivalent Python behavior must be implemented and tested. Use asymmetric JWT signing keys and JWKS-based verification. Validate signature, issuer, audience/resource binding, expiry and relevant claims. The exact audience strategy and compatibility with target MCP clients must be proven in the foundation milestone.
+
+A customer-facing web frontend is required for product sign-in and the OAuth consent/approval experience. OAuth grants must be revocable. Dynamic client registration should remain disabled until its abuse controls, redirect URI policy and user-consent behavior have been reviewed; initially prefer controlled/pre-registered clients if that is sufficient for the selected MCP clients.
+
+### Meta connection management
+Meta OAuth is a separate provider-connection flow, not the product login. It owns Meta OAuth state validation, token exchange, Page discovery, permission tracking, credential encryption, token lifecycle and disconnection. Meta access tokens are stored server-side and must never be returned to MCP clients or written to logs. Each connection is associated with a workspace.
+
+### Persistence and media
+Supabase is the selected managed backend platform: PostgreSQL for application data and Supabase Storage for media. Schema changes are migration-backed and version-controlled. Application data includes users, workspaces, memberships, provider connections, destinations, capability snapshots, media metadata, drafts, scheduled posts, publication records and audit information. Storage buckets and object paths must be tenant-scoped and protected by Storage RLS policies.
 
 ### Scheduling orchestration
 Owns the provider-neutral schedule record and lifecycle. It delegates schedule creation, update and cancellation to a provider adapter when native scheduling is supported. For providers without native scheduling, a database-backed worker may invoke the publishing service at the due time.
@@ -166,7 +173,11 @@ Cross-platform publishing is explicitly out of scope for the first release.
 - OAuth uses validated state and secure callback handling.
 - Provider credentials are encrypted at rest and redacted from logs.
 - Workspace membership and destination authorization are checked at service boundaries.
-- Database queries and mutations are workspace-scoped.
+- Database queries and mutations are workspace-scoped and protected by PostgreSQL RLS policies.
+- Supabase Storage objects are protected by Storage RLS policies and tenant-scoped object paths.
+- MCP access tokens are verified using Supabase's published JWKS; validate signature, issuer, audience/resource binding and expiry. Do not trust identity or workspace identifiers supplied only as tool arguments.
+- Do not use the Supabase service-role key for ordinary customer requests: it bypasses RLS. User-facing operations must preserve the authenticated user's authorization context. Restrict service-role use to narrowly scoped trusted backend/administrative operations where RLS bypass is intentional and separately authorized.
+- OAuth consent is explicit, and users must have a way to review and revoke authorized MCP clients.
 - Provider webhooks and OAuth endpoints are validated against forgery and replay where applicable.
 - Disconnecting a provider revokes or securely retires local credentials.
 - Customer data retention, export and deletion behavior must be documented.
@@ -181,26 +192,31 @@ These are recommended defaults for the first Meta-only release, subject to valid
 | Language | Python |
 | Initial interface | Official Python MCP SDK |
 | MCP transport | Streamable HTTP for remote clients |
-| Database | PostgreSQL |
-| Database access | Migration-backed Python persistence layer |
+| Product identity and MCP OAuth | Supabase Auth, including its OAuth 2.1 authorization server (currently documented as beta) |
+| Database | Supabase-managed PostgreSQL |
+| Media storage | Supabase Storage with tenant-scoped RLS policies |
+| Database access | Python persistence layer with explicit propagation of the authenticated user's authorization context so RLS remains effective |
+| MCP hosting | Separately hosted Python service, exposed over public HTTPS using Streamable HTTP |
 | Scheduling | Provider-native where supported; database-backed worker otherwise |
 | Provider API | Official Meta Graph API through one isolated integration |
-| Authentication | Product authentication plus provider-specific OAuth connections |
+| Provider authentication | Separate Meta OAuth connection flow; Meta tokens stored server-side |
 | Tests | Unit tests, adapter contract tests, mocked provider tests and selected integration tests |
 
-Start with one application process. Add a separately runnable worker for reconciliation or worker-managed providers. Avoid Redis/Celery until workload justifies it.
+Start with one remotely hosted Python application process. Add a separately runnable worker for reconciliation or worker-managed providers. Avoid Redis/Celery until workload justifies it. Supabase is the managed identity, database and object-storage platform; it does not replace the Python MCP application service.
 
 ## 12. Product and technical questions to resolve
 
 1. Initial customer segment and first release use cases.
-2. Product authentication and workspace onboarding approach.
-3. First MCP clients and remote connectivity requirements.
-4. Hosting target and public HTTPS requirements.
-5. Meta app mode, review requirements, permissions and Graph API version.
-6. Durable media storage provider and lifecycle.
-7. Database hosting, migrations and backup policy.
-8. Credential encryption key management and production secret storage.
-9. Cross-workspace sharing, team roles and support access model.
-10. Usage limits, data retention/deletion, support and future billing.
+2. Confirm the first MCP clients and test their OAuth discovery, PKCE, consent, refresh and revocation behavior against Supabase Auth.
+3. Prove Python FastAPI implementation of MCP protected-resource metadata, WWW-Authenticate challenges and JWKS JWT validation; settle the audience/resource-binding strategy.
+4. Decide whether dynamic client registration is needed for the first clients; define registration and consent safeguards before enabling it.
+5. Select the Python persistence access pattern that reliably preserves user JWT claims and PostgreSQL RLS (Supabase API client versus direct database access with explicit claim propagation).
+6. Define workspace creation, membership roles and default-workspace onboarding.
+7. Select the remote Python hosting provider, deployment environment and public HTTPS domain.
+8. Meta app mode, review requirements, permissions and Graph API version.
+9. Define Meta token encryption/key management, secret storage and rotation.
+10. Define Storage bucket layout, upload limits, public/private access and media lifecycle.
+11. Confirm Supabase backup, restore, migration and production-environment strategy.
+12. Define cross-workspace sharing, support access, data retention/deletion, usage limits and future billing.
 
 Meta-specific behavior must be validated against current official documentation before implementation. Additional provider support is a future product decision, not a first-release deliverable. When that work is approved, revisit the integration boundary and introduce only the abstractions justified by the second provider. Product questions may be explicitly deferred, but they must not be silently assumed.
